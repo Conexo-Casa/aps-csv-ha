@@ -217,3 +217,30 @@ async def test_import_writes_and_resumes(hass: HomeAssistant, freeze_today):
         (20.0, 30.0),
         (7.0, 37.0),
     ]
+
+
+def test_blank_peak_bucket_is_zero_on_posted_days():
+    on = SERIES["energy_consumption_on_peak"][1]
+    series = [
+        _day(2, totalUsage="50", onPeakUsage=""),
+        _day(1, totalUsage="60", onPeakUsage="4"),
+        _day(0, totalUsage=""),
+    ]
+    assert build_daily_rows(series, on, TODAY, None, 0.0) == [
+        (TODAY - timedelta(days=2), 0.0, 0.0),
+        (TODAY - timedelta(days=1), 4.0, 4.0),
+    ]
+    # day not posted yet (no total): still treated as missing -> retried later
+    assert build_daily_rows([_day(1, onPeakUsage="")], on, TODAY, None, 0.0) == []
+
+
+def test_buckets_add_up_to_total():
+    item = {
+        "date": "2026-12-29",
+        "totalUsage": "117.46",
+        "onPeakUsage": "10.73",
+        "offPeakUsage": "90.94",
+        "superOffPeakUsage": "15.79",
+    }
+    parts = sum(SERIES[k][1](item) for k in SERIES if k != "energy_consumption")
+    assert round(parts, 2) == SERIES["energy_consumption"][1](item)

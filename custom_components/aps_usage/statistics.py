@@ -10,6 +10,7 @@ Statistic ids (add them under Settings → Dashboards → Energy → Grid consum
     aps_usage:<account>_energy_consumption           total kWh per day
     aps_usage:<account>_energy_consumption_on_peak   on-peak kWh per day
     aps_usage:<account>_energy_consumption_off_peak  off-peak kWh per day
+    aps_usage:<account>_energy_consumption_super_off_peak  super off-peak kWh per day
 """
 
 from __future__ import annotations
@@ -66,18 +67,33 @@ def _number(item: dict[str, Any], *keys: str) -> float | None:
     return None
 
 
+def _total(item: dict[str, Any]) -> float | None:
+    return _number(item, "totalUsage", "totalDailyUsage")
+
+
+def _bucket(key: str) -> Callable[[dict[str, Any]], float | None]:
+    """Time-of-use bucket: blank means 0 kWh once APS has posted the day's total.
+
+    APS leaves on-peak blank on weekends and holidays (no on-peak hours), so a
+    blank bucket on a posted day is a real zero, not missing data.
+    """
+
+    def read(item: dict[str, Any]) -> float | None:
+        val = _number(item, key)
+        if val is None and _total(item) is not None:
+            return 0.0
+        return val
+
+    return read
+
+
 SERIES: dict[str, tuple[str, Callable[[dict[str, Any]], float | None]]] = {
-    "energy_consumption": (
-        "consumption",
-        lambda i: _number(i, "totalUsage", "totalDailyUsage"),
-    ),
-    "energy_consumption_on_peak": (
-        "on-peak consumption",
-        lambda i: _number(i, "onPeakUsage"),
-    ),
-    "energy_consumption_off_peak": (
-        "off-peak consumption",
-        lambda i: _number(i, "offPeakUsage"),
+    "energy_consumption": ("consumption", _total),
+    "energy_consumption_on_peak": ("on-peak consumption", _bucket("onPeakUsage")),
+    "energy_consumption_off_peak": ("off-peak consumption", _bucket("offPeakUsage")),
+    "energy_consumption_super_off_peak": (
+        "super off-peak consumption",
+        _bucket("superOffPeakUsage"),
     ),
 }
 
