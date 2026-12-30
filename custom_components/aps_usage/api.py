@@ -85,6 +85,22 @@ class APSUsageData:
         self.premise_id = premise_id
         self.premise_address = premise_address
 
+    def latest_complete(self, *keys: str) -> tuple[str | None, float | None]:
+        """Return (date, value) of the newest complete day that reports ``keys``.
+
+        The series is ordered oldest→newest and its last entry is today, which is
+        usually empty, so it is skipped.
+        """
+        for item in reversed(self.series[:-1]):
+            for key in keys:
+                val = item.get(key)
+                if val:
+                    try:
+                        return item.get("date"), float(val)
+                    except (ValueError, TypeError):
+                        pass
+        return None, None
+
     @property
     def yesterday_kwh(self) -> float | None:
         """Return yesterday's total kWh usage."""
@@ -378,12 +394,11 @@ class APSUsageAPI:
             await self.authenticate()
             return
         if self._token_expiry and datetime.now() >= self._token_expiry:
-            _LOGGER.debug("APS: Token expired, refreshing.")
-            try:
-                await self._fetch_user_details()
-            except APSAuthError:
-                _LOGGER.warning("APS: Refresh failed, re-authenticating.")
-                await self.authenticate()
+            # The aps.com web session behind GetAllUserDetails is gone by the time
+            # the token expires, so a details-only refresh always failed and fell
+            # back to a full login. Log in directly instead.
+            _LOGGER.debug("APS: Token expired, logging in again.")
+            await self.authenticate()
 
     # ------------------------------------------------------------------
     # Data fetching
