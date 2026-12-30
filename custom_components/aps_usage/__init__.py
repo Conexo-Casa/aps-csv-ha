@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import APSAuthError, APSUsageAPI, APSUsageData
 from .const import DAYS_OF_HISTORY, DOMAIN, UPDATE_INTERVAL_SECONDS
+from .statistics import async_import_statistics
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR]
@@ -60,10 +61,19 @@ class APSDataCoordinator(DataUpdateCoordinator):
             # Attach rate plan from usage data
             if usage.series:
                 financial["rate_plan"] = usage.series[-1].get("effRateSchedule")
-            return {"usage": usage, "financial": financial}
+                # One complete day, logged at debug, to map future fields (e.g. charges)
+                sample = usage.series[-2] if len(usage.series) > 1 else usage.series[-1]
+                _LOGGER.debug("APS: daily series sample: %s", sample)
         except APSAuthError as err:
             raise UpdateFailed(f"APS authentication error: {err}") from err
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"APS connection error: {err}") from err
         except Exception as err:
             raise UpdateFailed(f"APS unexpected error: {err}") from err
+
+        # Statistics import must never take the sensors down with it
+        try:
+            await async_import_statistics(self.hass, usage)
+        except Exception:
+            _LOGGER.warning("APS: could not import daily statistics", exc_info=True)
+        return {"usage": usage, "financial": financial}

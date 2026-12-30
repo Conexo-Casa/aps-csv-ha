@@ -15,6 +15,7 @@ from homeassistant.const import UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from . import APSDataCoordinator
 from .api import APSUsageData
@@ -79,23 +80,47 @@ class _APSBase(CoordinatorEntity, SensorEntity):
         return attrs
 
 
-class APSYesterdayKwhSensor(_APSBase):
-    """Yesterday's total energy usage in kWh."""
+class _APSDailyBase(_APSBase):
+    """A one-day energy total for the newest complete day APS has published.
 
-    _attr_name = "APS Yesterday kWh"
+    State class TOTAL with ``last_reset`` at that day's local midnight: the value
+    is the total for that day, not a reading that rises and falls.
+    """
+
+    _usage_keys: tuple[str, ...] = ()
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
     _attr_device_class = SensorDeviceClass.ENERGY
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _attr_icon = "mdi:lightning-bolt"
+    _attr_state_class = SensorStateClass.TOTAL
     _attr_suggested_display_precision = 2
 
-    def __init__(self, coordinator: APSDataCoordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator, entry, "yesterday_kwh")
+    def _latest(self) -> tuple[str | None, float | None]:
+        usage = self._usage
+        return usage.latest_complete(*self._usage_keys) if usage else (None, None)
 
     @property
     def native_value(self) -> float | None:
-        usage = self._usage
-        return usage.yesterday_kwh if usage else None
+        return self._latest()[1]
+
+    @property
+    def last_reset(self) -> datetime | None:
+        day = self._latest()[0]
+        if not day:
+            return None
+        try:
+            return dt_util.start_of_local_day(datetime.strptime(day, "%Y-%m-%d").date())
+        except ValueError:
+            return None
+
+
+class APSYesterdayKwhSensor(_APSDailyBase):
+    """Yesterday's total energy usage in kWh."""
+
+    _attr_name = "APS Yesterday kWh"
+    _attr_icon = "mdi:lightning-bolt"
+    _usage_keys = ("totalUsage", "totalDailyUsage")
+
+    def __init__(self, coordinator: APSDataCoordinator, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "yesterday_kwh")
 
 
 class APSCurrentCycleKwhSensor(_APSBase):
@@ -129,7 +154,8 @@ class APSThirtyDayKwhSensor(_APSBase):
     _attr_name = "APS 30-Day kWh"
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
     _attr_device_class = SensorDeviceClass.ENERGY
-    _attr_state_class = SensorStateClass.MEASUREMENT
+    # A rolling window both rises and falls, which no energy state class allows
+    _attr_state_class = None
     _attr_icon = "mdi:calendar-month"
     _attr_suggested_display_precision = 2
 
@@ -142,42 +168,26 @@ class APSThirtyDayKwhSensor(_APSBase):
         return usage.period_kwh(30) if usage else None
 
 
-class APSOnPeakYesterdaySensor(_APSBase):
+class APSOnPeakYesterdaySensor(_APSDailyBase):
     """Yesterday's on-peak energy usage."""
 
     _attr_name = "APS Yesterday On-Peak kWh"
-    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-    _attr_device_class = SensorDeviceClass.ENERGY
-    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:lightning-bolt-circle"
-    _attr_suggested_display_precision = 2
+    _usage_keys = ("onPeakUsage",)
 
     def __init__(self, coordinator: APSDataCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry, "on_peak_yesterday")
 
-    @property
-    def native_value(self) -> float | None:
-        usage = self._usage
-        return usage.on_peak_kwh_yesterday if usage else None
 
-
-class APSOffPeakYesterdaySensor(_APSBase):
+class APSOffPeakYesterdaySensor(_APSDailyBase):
     """Yesterday's off-peak energy usage."""
 
     _attr_name = "APS Yesterday Off-Peak kWh"
-    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
-    _attr_device_class = SensorDeviceClass.ENERGY
-    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:lightning-bolt-outline"
-    _attr_suggested_display_precision = 2
+    _usage_keys = ("offPeakUsage",)
 
     def __init__(self, coordinator: APSDataCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator, entry, "off_peak_yesterday")
-
-    @property
-    def native_value(self) -> float | None:
-        usage = self._usage
-        return usage.off_peak_kwh_yesterday if usage else None
 
 
 class APSBalanceSensor(_APSBase):
@@ -186,7 +196,7 @@ class APSBalanceSensor(_APSBase):
     _attr_name = "APS Current Balance"
     _attr_native_unit_of_measurement = "USD"
     _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_state_class = SensorStateClass.TOTAL
     _attr_icon = "mdi:currency-usd"
     _attr_suggested_display_precision = 2
 
@@ -245,7 +255,7 @@ class APSLastPaymentSensor(_APSBase):
     _attr_name = "APS Last Payment"
     _attr_native_unit_of_measurement = "USD"
     _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_state_class = SensorStateClass.TOTAL
     _attr_icon = "mdi:check-circle"
     _attr_suggested_display_precision = 2
 

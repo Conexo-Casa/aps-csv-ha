@@ -21,13 +21,13 @@ A custom Home Assistant integration for **Arizona Public Service (APS)** custome
 | Bill Due Date | `sensor.aps_bill_due_date` | date | Next payment due date |
 | Last Payment | `sensor.aps_last_payment` | USD | Most recent payment amount |
 
-All sensors update **every hour**. Energy sensors (kWh) are compatible with the [HA Energy Dashboard](https://www.home-assistant.io/docs/energy/).
+All sensors update **every hour**. For the [Energy dashboard](https://www.home-assistant.io/docs/energy/), use the daily statistics described under [Energy Dashboard](#energy-dashboard) rather than these sensors.
 
 ---
 
 ## Requirements
 
-- Home Assistant **2023.1** or newer
+- Home Assistant **2025.10** or newer
 - An active **APS.com account** (aps.com login credentials)
 - Nothing extra to install: the `cryptography` package it uses ships with Home Assistant
 
@@ -105,12 +105,25 @@ The integration will authenticate, auto-detect your active service agreement, an
 
 ## Energy Dashboard
 
-The energy kWh sensors are compatible with Home Assistant's built-in Energy Dashboard.
+APS publishes each day's usage the following day. A sensor can't place that on the right
+date, so from version 0.3.0 the integration writes every complete day into Home
+Assistant's long-term statistics, dated at that day's midnight (the same way the core
+Opower integration does). The first poll back-fills the last 60 days.
 
-To add them:
+| Statistic | What it holds |
+|-----------|---------------|
+| `aps_usage:<account>_energy_consumption` | Total kWh per day |
+| `aps_usage:<account>_energy_consumption_on_peak` | On-peak kWh per day |
+| `aps_usage:<account>_energy_consumption_off_peak` | Off-peak kWh per day |
+
+To use them:
 1. Go to **Settings → Dashboards → Energy**.
 2. Under **Electricity grid → Grid consumption**, click **Add consumption**.
-3. Select `sensor.aps_current_billing_cycle_kwh` for billing-cycle tracking, or `sensor.aps_yesterday_kwh` for daily tracking.
+3. Pick **APS consumption**, or add **APS on-peak consumption** and **APS off-peak
+   consumption** separately if you want to price them at different rates.
+
+The newest day appears once APS has posted it, usually the next morning. Don't add the
+`sensor.aps_*` kWh sensors as grid consumption as well, or usage is counted twice.
 
 ---
 
@@ -256,6 +269,15 @@ Pull requests are welcome! When reporting a bug, please include:
 1. Your Home Assistant version (`Settings → About`)
 2. The integration version
 3. Relevant log entries (with **all credentials and account numbers redacted**)
+
+---
+
+## Changelog
+
+| Version | Highlights |
+|---------|------------|
+| 0.3.0 | Daily usage written to long-term statistics on the correct dates for the Energy dashboard; sensor state classes fixed (no more startup warnings); hourly token refresh replaced by a clean login (no more "Refresh failed" warnings); debug log of one daily record. Requires HA 2025.10+. |
+| 0.2.0 | Marketplace install docs; `cryptography` dropped from requirements. |
 
 ---
 
