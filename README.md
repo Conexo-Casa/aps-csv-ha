@@ -115,12 +115,17 @@ Opower integration does). The first poll back-fills the last 60 days.
 | `aps_usage:<account>_energy_consumption` | Total kWh per day |
 | `aps_usage:<account>_energy_consumption_on_peak` | On-peak kWh per day |
 | `aps_usage:<account>_energy_consumption_off_peak` | Off-peak kWh per day |
+| `aps_usage:<account>_energy_consumption_super_off_peak` | Super off-peak kWh per day (plans with a super off-peak period) |
 
 To use them:
 1. Go to **Settings → Dashboards → Energy**.
 2. Under **Electricity grid → Grid consumption**, click **Add consumption**.
-3. Pick **APS consumption**, or add **APS on-peak consumption** and **APS off-peak
-   consumption** separately if you want to price them at different rates.
+3. Pick **APS consumption**, or add **APS on-peak**, **APS off-peak** and **APS super
+   off-peak consumption** separately (all three, so nothing is missed) if you want to
+   price them at different rates.
+
+APS does not send per-day energy charges (those fields are blank in its data), so set
+prices in the Energy dashboard yourself.
 
 The newest day appears once APS has posted it, usually the next morning. Don't add the
 `sensor.aps_*` kWh sensors as grid consumption as well, or usage is counted twice.
@@ -276,6 +281,7 @@ Pull requests are welcome! When reporting a bug, please include:
 
 | Version | Highlights |
 |---------|------------|
+| 0.3.1 | Weekend/holiday days with no on-peak usage are recorded as 0 instead of skipped; new super off-peak daily statistic. |
 | 0.3.0 | Daily usage written to long-term statistics on the correct dates for the Energy dashboard; sensor state classes fixed (no more startup warnings); hourly token refresh replaced by a clean login (no more "Refresh failed" warnings); debug log of one daily record. Requires HA 2025.10+. |
 | 0.2.0 | Marketplace install docs; `cryptography` dropped from requirements. |
 
